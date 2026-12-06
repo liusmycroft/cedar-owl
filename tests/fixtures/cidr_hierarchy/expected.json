@@ -1,0 +1,52 @@
+{
+  "fixture": "cidr_hierarchy",
+  "source": "Design doc §5.2 ② (CIDR → prefix tree) and §4.1 (tree-shaped predicate lattice); Cedar forbid-overrides-permit semantics",
+  "request_env": {
+    "principal": "User",
+    "action": "Action::\"read\"",
+    "resource": "Resource"
+  },
+  "dimensions": {
+    "src_ip": {
+      "kind": "cidr_prefix_tree",
+      "lattice": {
+        "TOP": {
+          "children": {
+            "isInRange(ip(\"10.0.0.0/8\"))": {
+              "children": {
+                "isInRange(ip(\"10.1.0.0/16\"))": {}
+              }
+            }
+          }
+        }
+      },
+      "note": "10.1.0.0/16 ⊂ 10.0.0.0/8: nested CIDRs form a parent/child chain, never disjoint siblings. Reduce(10.0.0.0/8) = in 10.0.0.0/8 AND NOT in 10.1.0.0/16."
+    }
+  },
+  "authorization_probes": [
+    { "context": { "src_ip": "10.2.3.4" }, "expected_decision": "Allow", "reason": "In 10.0.0.0/8, outside the forbidden subnet." },
+    { "context": { "src_ip": "10.0.0.1" }, "expected_decision": "Allow", "reason": "Boundary-low address of the /8, outside the /16." },
+    { "context": { "src_ip": "10.255.255.255" }, "expected_decision": "Allow", "reason": "Boundary-high address of the /8, outside the /16." },
+    { "context": { "src_ip": "10.1.2.3" }, "expected_decision": "Deny", "reason": "KEY CASE: permit matches (in /8) but forbid also matches (in /16); forbid takes priority." },
+    { "context": { "src_ip": "10.1.0.0" }, "expected_decision": "Deny", "reason": "Network address of the forbidden /16 is inside the range." },
+    { "context": { "src_ip": "10.1.255.255" }, "expected_decision": "Deny", "reason": "Broadcast address of the forbidden /16 is inside the range." },
+    { "context": { "src_ip": "10.2.0.0" }, "expected_decision": "Allow", "reason": "First address just above the forbidden /16." },
+    { "context": { "src_ip": "192.168.1.1" }, "expected_decision": "Deny", "reason": "Outside every permit range (default deny)." },
+    { "context": { "src_ip": "11.0.0.1" }, "expected_decision": "Deny", "reason": "Just outside 10.0.0.0/8 (default deny)." }
+  ],
+  "sa_findings": {
+    "expected_count": 1,
+    "findings": [
+      {
+        "id": "F1",
+        "predicates": { "src_ip": "isInRange(ip(\"10.0.0.0/8\"))" },
+        "reduce": "isInRange(ip(\"10.0.0.0/8\")) && !isInRange(ip(\"10.1.0.0/16\"))",
+        "meaning": "Access is granted exactly on 10.0.0.0/8 minus 10.1.0.0/16. The finding is emitted at the /8 node because Reduce(/8) still contains allowed requests; the /16 child node itself must NOT be emitted (CanAccess on it is false)."
+      }
+    ],
+    "must_not_emit": [
+      { "predicates": { "src_ip": "TOP" }, "reason": "Everything allowed is covered by the /8 refinement." },
+      { "predicates": { "src_ip": "isInRange(ip(\"10.1.0.0/16\"))" }, "reason": "Entirely forbidden." }
+    ]
+  }
+}

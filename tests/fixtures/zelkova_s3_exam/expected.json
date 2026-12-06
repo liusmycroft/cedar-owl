@@ -1,0 +1,122 @@
+{
+  "fixture": "zelkova_s3_exam",
+  "source": "Backes et al., Semantic-Based Automated Reasoning for AWS Access Policies using SMT (Zelkova), Fig. 2 / Fig. 3 / Fig. 9 and §V-A",
+  "entities": [
+    { "uid": "User::\"students\"", "attrs": {}, "parents": [] },
+    { "uid": "User::\"tas\"", "attrs": {}, "parents": [] },
+    { "uid": "User::\"outsider\"", "attrs": {}, "parents": [] },
+    { "uid": "Object::\"cs240/Exam.pdf\"", "attrs": { "key": "cs240/Exam.pdf" }, "parents": [] },
+    { "uid": "Object::\"cs240/Answer.pdf\"", "attrs": { "key": "cs240/Answer.pdf" }, "parents": [] },
+    { "uid": "Object::\"cs240/Class-Roster.pdf\"", "attrs": { "key": "cs240/Class-Roster.pdf" }, "parents": [] }
+  ],
+  "diff": {
+    "old_policy": "policy_x.cedar",
+    "new_policy": "policy_y.cedar",
+    "check_implies_old_new": true,
+    "check_implies_new_old": false,
+    "verdict": "MorePermissive",
+    "verdict_note": "Y is strictly more permissive than X: every request allowed by X is allowed by Y, but not vice versa (paper §II-B: (X0 ∨ X1) ⇒ (Y0 ∧ ¬Y1) is valid).",
+    "new_access_counterexamples": [
+      {
+        "principal": "User::\"outsider\"",
+        "action": "Action::\"getObject\"",
+        "resource": "Object::\"cs240/Exam.pdf\"",
+        "context": { "src_vpc": "vpc-anywhere" },
+        "decision_under_x": "Deny",
+        "decision_under_y": "Allow",
+        "reason": "Y's wildcard allow matches any principal; the forbid only excludes students from Answer.pdf. Publicly readable bucket."
+      },
+      {
+        "principal": "User::\"students\"",
+        "action": "Action::\"getObject\"",
+        "resource": "Object::\"cs240/Class-Roster.pdf\"",
+        "context": { "src_vpc": "vpc-anywhere" },
+        "decision_under_x": "Deny",
+        "decision_under_y": "Allow",
+        "reason": "key matches like \"cs240/*\" and no forbid applies to Class-Roster.pdf."
+      }
+    ]
+  },
+  "ceiling_check": {
+    "ceiling": "ceiling_vpc.cedar",
+    "property": "getObject is only allowed on requests from vpc-111bbb222 (Fig. 9 organizational guardrail).",
+    "results": [
+      {
+        "policy": "policy_y.cedar",
+        "check_implies_policy_ceiling": false,
+        "violates_ceiling": true,
+        "counterexample": {
+          "principal": "User::\"outsider\"",
+          "action": "Action::\"getObject\"",
+          "resource": "Object::\"cs240/Exam.pdf\"",
+          "context": { "src_vpc": "vpc-untrusted" },
+          "decision_under_policy": "Allow",
+          "decision_under_ceiling": "Deny"
+        }
+      },
+      {
+        "policy": "policy_x.cedar",
+        "check_implies_policy_ceiling": false,
+        "violates_ceiling": true,
+        "note": "X also lacks any src_vpc constraint, so it violates the same guardrail; the required assertion for this fixture is the policy_y violation above.",
+        "counterexample": {
+          "principal": "User::\"students\"",
+          "action": "Action::\"getObject\"",
+          "resource": "Object::\"cs240/Exam.pdf\"",
+          "context": { "src_vpc": "vpc-untrusted" },
+          "decision_under_policy": "Allow",
+          "decision_under_ceiling": "Deny"
+        }
+      }
+    ]
+  },
+  "semantic_probes": [
+    {
+      "id": "y_forbid_wins_for_students_answers",
+      "policy": "policy_y.cedar",
+      "request": {
+        "principal": "User::\"students\"",
+        "action": "Action::\"getObject\"",
+        "resource": "Object::\"cs240/Answer.pdf\"",
+        "context": { "src_vpc": "vpc-111bbb222" }
+      },
+      "expected_decision": "Deny",
+      "reason": "Y0 wildcard permit matches but Y1 forbid matches; forbid overrides permit (Y = Y0 ∧ ¬Y1)."
+    },
+    {
+      "id": "y_tas_answers_allowed",
+      "policy": "policy_y.cedar",
+      "request": {
+        "principal": "User::\"tas\"",
+        "action": "Action::\"getObject\"",
+        "resource": "Object::\"cs240/Answer.pdf\"",
+        "context": { "src_vpc": "vpc-111bbb222" }
+      },
+      "expected_decision": "Allow"
+    },
+    {
+      "id": "x_students_answers_denied",
+      "policy": "policy_x.cedar",
+      "request": {
+        "principal": "User::\"students\"",
+        "action": "Action::\"getObject\"",
+        "resource": "Object::\"cs240/Answer.pdf\"",
+        "context": { "src_vpc": "vpc-111bbb222" }
+      },
+      "expected_decision": "Deny",
+      "reason": "No permit matches (default deny)."
+    },
+    {
+      "id": "ceiling_other_actions_unconstrained",
+      "policy": "ceiling_vpc.cedar",
+      "request": {
+        "principal": "User::\"outsider\"",
+        "action": "Action::\"putObject\"",
+        "resource": "Object::\"cs240/Exam.pdf\"",
+        "context": { "src_vpc": "vpc-untrusted" }
+      },
+      "expected_decision": "Allow",
+      "reason": "Fig. 9 second allow statement leaves non-getObject actions irrelevant to the comparison."
+    }
+  ]
+}

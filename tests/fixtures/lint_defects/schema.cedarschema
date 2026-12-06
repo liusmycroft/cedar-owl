@@ -1,0 +1,23 @@
+// Shared schema for the single-policy linter defect samples.
+entity User = {
+  org_id: String,
+  active: Bool,
+};
+
+entity Resource;
+
+action "read" appliesTo {
+  principal: [User],
+  resource: [Resource],
+  context: {
+    src_vpc: String,
+  },
+};
+
+action "delete" appliesTo {
+  principal: [User],
+  resource: [Resource],
+  context: {
+    src_vpc: String,
+  },
+};

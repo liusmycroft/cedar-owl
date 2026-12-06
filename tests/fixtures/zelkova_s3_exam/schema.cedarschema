@@ -1,0 +1,33 @@
+// Zelkova paper (Semantic-Based Automated Reasoning for AWS Access Policies
+// using SMT), Fig. 2 and Fig. 9, rewritten in Cedar v4.
+// S3 object keys are modeled as the `key` attribute so that the IAM wildcard
+// "cs240/*" becomes the Cedar pattern match `resource.key like "cs240/*"`.
+entity User;
+
+entity Object = {
+  key: String,
+};
+
+action "getObject" appliesTo {
+  principal: [User],
+  resource: [Object],
+  context: {
+    src_vpc: String,
+  },
+};
+
+action "putObject" appliesTo {
+  principal: [User],
+  resource: [Object],
+  context: {
+    src_vpc: String,
+  },
+};
+
+action "listBucket" appliesTo {
+  principal: [User],
+  resource: [Object],
+  context: {
+    src_vpc: String,
+  },
+};

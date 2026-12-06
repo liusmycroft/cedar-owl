@@ -1,0 +1,42 @@
+// Showcase 3: Enterprise Policy Semantic Defect Clinic Schema
+//
+// All policies in `defects_showcase.cedar` pass `cedar validate` (ValidationMode::Strict)
+// with ZERO type errors, yet harbor four classes of subtle semantic defects that
+// `cedar-owl validate-policy` catches via SMT + single-parent axioms + Authorizer replay.
+
+namespace CloudClinic {
+  // Single-parent boundary declared in config.json -> single_parent_types.
+  entity Tenant;
+  entity Group;
+
+  entity Engineer in [Tenant, Group] = {
+    on_call: Bool,
+    clearance_level: Long,
+  };
+
+  entity BillingWorkspace = {
+    region: String,
+    monthly_quota: Long,
+    expires_at: Long,
+    frozen: Bool,
+  };
+
+  type AuditContext = {
+    src_vpc: String,
+    quota_delta: Long,
+    event_ts: Long,
+    mfa_present: Bool,
+  };
+
+  action "viewBilling" appliesTo {
+    principal: [Engineer],
+    resource: [BillingWorkspace],
+    context: AuditContext,
+  };
+
+  action "adjustQuota" appliesTo {
+    principal: [Engineer],
+    resource: [BillingWorkspace],
+    context: AuditContext,
+  };
+}

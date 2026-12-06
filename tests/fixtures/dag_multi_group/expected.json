@@ -1,0 +1,58 @@
+{
+  "fixture": "dag_multi_group",
+  "source": "Design doc §5.2 ② (single-parent axiom trap) and §6 Phase 1 acceptance (multi-group DAG must not under-report or crash)",
+  "entities": [
+    { "uid": "Group::\"eng\"", "attrs": {}, "parents": [] },
+    { "uid": "Group::\"partner\"", "attrs": {}, "parents": [] },
+    { "uid": "Group::\"nda_signed\"", "attrs": {}, "parents": [] },
+    { "uid": "User::\"alice\"", "attrs": {}, "parents": ["Group::\"eng\""] },
+    { "uid": "User::\"bob\"", "attrs": {}, "parents": ["Group::\"partner\""] },
+    { "uid": "User::\"carol\"", "attrs": {}, "parents": ["Group::\"eng\"", "Group::\"partner\""] },
+    { "uid": "User::\"dave\"", "attrs": {}, "parents": ["Group::\"partner\"", "Group::\"nda_signed\""] },
+    { "uid": "User::\"erin\"", "attrs": {}, "parents": ["Group::\"eng\"", "Group::\"partner\"", "Group::\"nda_signed\""] },
+    { "uid": "User::\"mallory\"", "attrs": {}, "parents": [] },
+    { "uid": "Doc::\"design-doc\"", "attrs": {}, "parents": [] }
+  ],
+  "lattice_normalization": {
+    "rule": "Entity-hierarchy predicates `principal in Group::\"G\"` MUST be split into independent polarity-aware dimensions, one per target group, each a SINGLE-child tree [TOP, p]. The complement !p is NOT an explicit child: it lives only in Reduce(TOP) = TOP && !p. Adding both p and !p as children makes ReducePred(TOP) = TOP && !p && !(!p) unsatisfiable (CAV 2020 Fig. 4), which is mathematically inconsistent. Different groups are NOT mutually exclusive siblings in one dimension unless the user explicitly declares a single-parent axiom.",
+    "dimensions": {
+      "in_eng": ["TOP", "principal in Group::\"eng\""],
+      "in_partner": ["TOP", "principal in Group::\"partner\""],
+      "in_nda_signed": ["TOP", "principal in Group::\"nda_signed\""]
+    },
+    "invalid_normalization": "A single dimension {TOP, in_eng, in_partner, in_nda_signed} treating groups as disjoint siblings is UNSOUND here: carol/erin belong to multiple groups."
+  },
+  "authorization_probes": [
+    { "principal": "User::\"alice\"", "action": "Action::\"read\"", "resource": "Doc::\"design-doc\"", "expected_decision": "Allow", "reason": "eng permit matches, forbid does not (not in partner)." },
+    { "principal": "User::\"bob\"", "action": "Action::\"read\"", "resource": "Doc::\"design-doc\"", "expected_decision": "Deny", "reason": "partner permit matches but forbid fires (partner without nda_signed)." },
+    { "principal": "User::\"carol\"", "action": "Action::\"read\"", "resource": "Doc::\"design-doc\"", "expected_decision": "Deny", "reason": "KEY DAG CASE: in both eng and partner; the eng permit cannot cancel the partner forbid." },
+    { "principal": "User::\"dave\"", "action": "Action::\"read\"", "resource": "Doc::\"design-doc\"", "expected_decision": "Allow", "reason": "partner permit matches; unless-clause exempts nda_signed members from the forbid." },
+    { "principal": "User::\"erin\"", "action": "Action::\"read\"", "resource": "Doc::\"design-doc\"", "expected_decision": "Allow", "reason": "In all three groups; forbid exempted by nda_signed." },
+    { "principal": "User::\"mallory\"", "action": "Action::\"read\"", "resource": "Doc::\"design-doc\"", "expected_decision": "Deny", "reason": "No permit matches (default deny)." }
+  ],
+  "sa_findings": {
+    "expected_count": 2,
+    "findings": [
+      {
+        "id": "F1",
+        "predicates": { "in_eng": true, "in_partner": "TOP", "in_nda_signed": "TOP" },
+        "irreducibility_witness": "User::\"alice\" (in_eng=1, in_partner=0, in_nda_signed=0)",
+        "meaning": "eng members may read; with single-child lattices the partner/nda dimensions cannot be refined to false, so in_partner stays TOP."
+      },
+      {
+        "id": "F2",
+        "predicates": { "in_eng": "TOP", "in_partner": true, "in_nda_signed": true },
+        "irreducibility_witness": "User::\"dave\" (in_eng=0, in_partner=1, in_nda_signed=1)",
+        "meaning": "Partners (also eng or not) may read only when nda_signed."
+      }
+    ],
+    "exact_boolean_implicants_note": {
+      "note": "For comparison only: the exact prime boolean implicants of the allow-set are listed below. They are NOT the default SA output under single-child lattices, because `in_partner: false` is not a lattice node (negations exist only inside Reduce).",
+      "exact_boolean_implicants": [
+        { "in_eng": true, "in_partner": false, "in_nda_signed": "TOP" },
+        { "in_eng": "TOP", "in_partner": true, "in_nda_signed": true }
+      ]
+    },
+    "soundness_note": "All 3 Allow users are covered: alice (100) by F1, dave (011) and erin (111) by F2. carol (110) also falls into F1 (in_partner=TOP): this is a sound over-approximation permitted by CAV 2020 Footnote 1 — her actual Cedar authorization decision is Deny (partner forbid fires), identifiable point-wise via the probe command. No Allow request may fall outside F1 ∪ F2."
+  }
+}

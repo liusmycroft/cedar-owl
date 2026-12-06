@@ -1,0 +1,79 @@
+// Enterprise multi-namespace AI Agent Tool Gateway & Cloud Data Lake schema.
+
+namespace Corp::Id {
+  entity Tenant;
+  entity Role;
+
+  entity Agent in [Tenant, Role] = {
+    suspended: Bool,
+    model_tier: String,
+  };
+
+  entity HumanOperator in [Tenant, Role] = {
+    suspended: Bool,
+    clearance: Long,
+  };
+}
+
+namespace Corp::Agent::Prod {
+  type AuditMeta = {
+    env: String,
+    tier: Long,
+  };
+
+  type AuditEnvelope = {
+    ticket?: String,
+    approved_by?: String,
+    env_meta?: AuditMeta,
+  };
+
+  type GatewayContext = {
+    src_ip: ipaddr,
+    session_age: duration,
+    risk_score: decimal,
+    audit?: AuditEnvelope,
+  };
+
+  entity McpTool = {
+    tool_tier: String,
+    owner_tenant: Corp::Id::Tenant,
+  } tags String;
+
+  entity Dataset = {
+    region: String,
+    pii: Bool,
+    dataset_owner: Corp::Id::HumanOperator,
+  } tags String;
+
+  entity SecretVault = {
+    rotation_days: Long,
+    vault_owner: Corp::Id::HumanOperator,
+  } tags String;
+
+  action "ToolGroup";
+  action "DataGroup";
+
+  action "invokeTool" in [ToolGroup] appliesTo {
+    principal: [Corp::Id::Agent, Corp::Id::HumanOperator],
+    resource: [McpTool],
+    context: GatewayContext,
+  };
+
+  action "queryDataset" in [DataGroup] appliesTo {
+    principal: [Corp::Id::Agent, Corp::Id::HumanOperator],
+    resource: [Dataset],
+    context: GatewayContext,
+  };
+
+  action "readSecret" appliesTo {
+    principal: [Corp::Id::Agent, Corp::Id::HumanOperator],
+    resource: [SecretVault],
+    context: GatewayContext,
+  };
+
+  action "adminPurge" appliesTo {
+    principal: [Corp::Id::HumanOperator],
+    resource: [Dataset, SecretVault],
+    context: GatewayContext,
+  };
+}

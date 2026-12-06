@@ -1,0 +1,96 @@
+{
+  "fixture": "cav2020_fig1",
+  "source": "Backes et al., Stratified Abstraction of Access Control Policies (CAV 2020), Fig. 1 / §2.1; design doc §3.1",
+  "request_env": {
+    "principal": "User",
+    "action": "Action::\"read\"",
+    "resource": "Resource"
+  },
+  "dimensions": {
+    "src_vpc": {
+      "kind": "scalar_equality",
+      "lattice": ["TOP", "src_vpc == \"vpc-a\"", "src_vpc == \"vpc-b\""],
+      "note": "2-level tree: TOP dominates the two extracted constants; residual predicate src_vpc ∉ {vpc-a, vpc-b} lives in Reduce(TOP)."
+    },
+    "org_id": {
+      "kind": "scalar_equality",
+      "lattice": ["TOP", "org_id == \"o-1\"", "org_id == \"o-2\""],
+      "note": "Constants extracted from both permit (o-2) and forbid (o-1)."
+    }
+  },
+  "sa_findings": {
+    "expected_count": 3,
+    "exact": true,
+    "findings": [
+      {
+        "id": "F1",
+        "predicates": { "src_vpc": "== \"vpc-a\"", "org_id": "TOP" },
+        "meaning": "Any organization may read when the request comes from vpc-a (this is the exposure the analyzer must surface without a hand-written ceiling)."
+      },
+      {
+        "id": "F2",
+        "predicates": { "src_vpc": "TOP", "org_id": "== \"o-2\"" },
+        "meaning": "Organization o-2 may read from any source VPC.",
+        "over_approximation": {
+          "note": "Paper §2.1 Footnote 1: this finding also covers requests that are actually denied, e.g. {src_vpc: vpc-b, org_id: o-2}. Soundness (coverage) is unaffected; use the probe below for point-wise precision.",
+          "denied_points": [{ "src_vpc": "vpc-b", "org_id": "o-2" }]
+        }
+      },
+      {
+        "id": "F3",
+        "predicates": { "src_vpc": "== \"vpc-b\"", "org_id": "== \"o-1\"" },
+        "meaning": "Organization o-1 may read from vpc-b (forbid rule 3 exempts o-1)."
+      }
+    ],
+    "guarantees": {
+      "coverage": "Every allowed request falls into F1 ∪ F2 ∪ F3.",
+      "irreducibility": "Each finding contains at least one allowed request not covered by any strict refinement.",
+      "minimality": "Removing any finding strictly shrinks the covered request space."
+    }
+  },
+  "probes": [
+    {
+      "id": "probe_overapprox_point",
+      "request": {
+        "principal": { "type": "User", "id": "any-user", "attrs": { "org_id": "o-2" } },
+        "action": "Action::\"read\"",
+        "resource": { "type": "Resource", "id": "any-resource" },
+        "context": { "src_vpc": "vpc-b" }
+      },
+      "point": { "src_vpc": "vpc-b", "org_id": "o-2" },
+      "covered_by_finding": "F2",
+      "expected_decision": "Deny",
+      "reason": "Rule 3 forbid matches (src_vpc == vpc-b && org_id != o-1); forbid overrides the matching permits of rules 1 and 2.",
+      "expected_check_disjoint_with_mask": true
+    },
+    {
+      "id": "probe_f1_witness",
+      "point": { "src_vpc": "vpc-a", "org_id": "o-999" },
+      "covered_by_finding": "F1",
+      "expected_decision": "Allow",
+      "reason": "Rule 1 permits; forbid does not match (src_vpc != vpc-b). Witness for the unknown-principal exposure."
+    },
+    {
+      "id": "probe_f3_witness",
+      "point": { "src_vpc": "vpc-b", "org_id": "o-1" },
+      "covered_by_finding": "F3",
+      "expected_decision": "Allow",
+      "reason": "Rule 1 permits; forbid condition org_id != o-1 is false."
+    },
+    {
+      "id": "probe_outside_all_findings",
+      "point": { "src_vpc": "vpc-x", "org_id": "o-999" },
+      "covered_by_finding": null,
+      "expected_decision": "Deny",
+      "reason": "No permit matches (default deny)."
+    }
+  ],
+  "baseline_comparison": {
+    "single_policy_lint": "0 defects expected: all 3 rules have live scenarios (no dead code).",
+    "naive_ceiling_guess": {
+      "ceiling": "org_id in {o-1, o-2}",
+      "check_implies_result": false,
+      "counterexample": { "src_vpc": "vpc-a", "org_id": "o-999" }
+    }
+  }
+}

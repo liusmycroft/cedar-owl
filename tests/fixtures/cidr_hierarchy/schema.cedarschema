@@ -1,0 +1,12 @@
+// CIDR prefix-tree scenario using the built-in ipaddr extension type.
+entity User;
+
+entity Resource;
+
+action "read" appliesTo {
+  principal: [User],
+  resource: [Resource],
+  context: {
+    src_ip: ipaddr,
+  },
+};

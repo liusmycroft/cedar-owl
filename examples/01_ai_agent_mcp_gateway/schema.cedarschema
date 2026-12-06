@@ -1,0 +1,84 @@
+// Showcase 1: Multi-Tenant AI Agent & MCP Tool Gateway Security Governance
+//
+// Models a production AI Agent gateway spanning two namespaces:
+//   - AgentPlatform::Identity: single-parent Tenant isolation + multi-role DAG
+//   - AgentPlatform::Prod: heterogeneous tools, customer datasets, and secret vaults
+//     annotated with Cedar v4 entity tags (`sensitivity`, `region`) and rich request
+//     context (IPv4/IPv6 CIDR egress, duration session age, decimal risk score,
+//     optional nested approval_ticket record).
+
+namespace AgentPlatform::Identity {
+  // Single-parent isolation boundary: each AgentSession belongs to at most one Tenant.
+  // Declared in config.json -> single_parent_types so SMT enforces mutual exclusion.
+  entity Tenant;
+
+  // Multi-membership role DAG: an AgentSession may simultaneously hold multiple roles
+  // (e.g., researcher + ops_responder + human_approved, or researcher + sandbox_quarantined).
+  entity Role;
+
+  entity AgentSession in [Tenant, Role] = {
+    model_family: String,
+    interactive: Bool,
+    mfa_verified: Bool,
+  };
+}
+
+namespace AgentPlatform::Prod {
+  // Optional human-in-the-loop approval envelope attached to elevated requests.
+  type ApprovalTicket = {
+    ticket_id: String,
+    approver: String,
+    scope?: String,
+  };
+
+  type GatewayContext = {
+    // Egress IP checked against 3-tier IPv4 (/8 -> /16 -> /24) & IPv6 (/32 -> /48 -> /64) CIDRs.
+    egress_ip: ipaddr,
+    // Elapsed session lifetime (checked via Cedar v4 duration methods such as toMinutes()).
+    session_age: duration,
+    // Real-time prompt-injection / anomaly risk score in [0.00, 1.00].
+    risk_score: decimal,
+    // Optional nested approval record required for privileged breakglass actions.
+    approval_ticket?: ApprovalTicket,
+  };
+
+  // Cedar v4 entity tags store dynamic ABAC labels such as "sensitivity" and "region".
+  entity McpTool = {
+    tool_category: String,
+    read_only: Bool,
+  } tags String;
+
+  entity CustomerDataset = {
+    owner_tenant: AgentPlatform::Identity::Tenant,
+    contains_pii: Bool,
+  } tags String;
+
+  entity SecretVault = {
+    vault_tier: String,
+    rotation_days: Long,
+  } tags String;
+
+  action "invokeTool" appliesTo {
+    principal: [AgentPlatform::Identity::AgentSession],
+    resource: [McpTool],
+    context: GatewayContext,
+  };
+
+  action "runPrivilegedTool" appliesTo {
+    principal: [AgentPlatform::Identity::AgentSession],
+    resource: [McpTool],
+    context: GatewayContext,
+  };
+
+  action "queryDataset" appliesTo {
+    principal: [AgentPlatform::Identity::AgentSession],
+    resource: [CustomerDataset],
+    context: GatewayContext,
+  };
+
+  action "readSecret" appliesTo {
+    principal: [AgentPlatform::Identity::AgentSession],
+    resource: [SecretVault],
+    context: GatewayContext,
+  };
+}

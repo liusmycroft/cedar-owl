@@ -1,0 +1,15 @@
+// CAV 2020 "Stratified Abstraction of Access Control Policies" Fig. 1,
+// rewritten in Cedar v4 (design doc §3.1).
+entity User = {
+  org_id: String,
+};
+
+entity Resource;
+
+action "read" appliesTo {
+  principal: [User],
+  resource: [Resource],
+  context: {
+    src_vpc: String,
+  },
+};

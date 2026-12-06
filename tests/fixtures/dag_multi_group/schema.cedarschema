@@ -1,0 +1,13 @@
+// Multi-membership DAG scenario: a User may belong to several Groups at once.
+// `in [Group]` constrains parent TYPE only, not cardinality (design doc §5.2 ②):
+// the SMT encoding must allow one User to be in eng AND partner simultaneously.
+entity Group;
+
+entity User in [Group];
+
+entity Doc;
+
+action "read" appliesTo {
+  principal: [User],
+  resource: [Doc],
+};

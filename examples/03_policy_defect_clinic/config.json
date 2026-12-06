@@ -1,0 +1,8 @@
+{
+  "single_parent_types": [
+    "CloudClinic::Tenant"
+  ],
+  "max_dims": 8,
+  "max_queries": 512,
+  "solver_timeout_ms": 60000
+}

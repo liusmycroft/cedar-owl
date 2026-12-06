@@ -1,0 +1,31 @@
+[package]
+name = "cedar-owl"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Static access analysis and verification toolkit for Cedar policies powered by Stratified Abstraction and cedar-policy-symcc."
+license = "Apache-2.0"
+readme = "README.md"
+repository = "https://github.com/cedar-owl/cedar-owl"
+homepage = "https://github.com/cedar-owl/cedar-owl#readme"
+documentation = "https://docs.rs/cedar-owl"
+keywords = ["cedar", "authorization", "iam", "smt", "verification"]
+categories = ["command-line-utilities", "development-tools", "authentication"]
+
+[lib]
+name = "cedar_owl"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cedar-owl"
+path = "src/main.rs"
+
+[dependencies]
+cedar-policy = "=4.15.0"
+cedar-policy-core = "=4.15.0"
+cedar-policy-symcc = "0.9.1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "macros", "process", "io-util"] }

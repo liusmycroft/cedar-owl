@@ -1,0 +1,6 @@
+{
+  "single_parent_types": ["Corp::Id::Tenant"],
+  "max_dims": 8,
+  "max_queries": 256,
+  "solver_timeout_ms": 30000
+}

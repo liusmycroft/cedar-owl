@@ -1,0 +1,60 @@
+{
+  "fixture": "lint_defects",
+  "source": "Design doc §5.1 module C (Single-Policy Linter) and §6 Phase 2 lint categories: Shadowed / Impossible / ForbidOverride / AlwaysAllows / AlwaysDenies",
+  "note": "Each .cedar file is an independent policy set to be linted against schema.cedarschema. Defect categories follow the design doc; a linter may report additional overlapping categories, but at least the listed primary category must be detected.",
+  "cases": [
+    {
+      "file": "shadowed_permit.cedar",
+      "primary_category": "ShadowedPermit",
+      "also_acceptable": ["Shadowed", "AlwaysDenies"],
+      "offending_policy_index": 0,
+      "description": "permit(org_id == o-1) is fully covered by the unconditional forbid on the same action; it can never yield Allow.",
+      "witness": {
+        "principal": { "type": "User", "id": "u1", "attrs": { "org_id": "o-1", "active": true } },
+        "action": "Action::\"read\"",
+        "context": { "src_vpc": "vpc-a" },
+        "expected_decision": "Deny"
+      }
+    },
+    {
+      "file": "impossible_condition.cedar",
+      "primary_category": "ImpossibleCondition",
+      "also_acceptable": ["Impossible", "AlwaysDenies"],
+      "offending_policy_index": 0,
+      "description": "when { src_vpc == \"vpc-a\" && src_vpc == \"vpc-b\" } is unsatisfiable; the policy matches no request.",
+      "smt_check": "condition formula is UNSAT"
+    },
+    {
+      "file": "forbid_override.cedar",
+      "primary_category": "ForbidOverride",
+      "offending_policy_index": 0,
+      "description": "permit grants vpc-a ∪ vpc-b, but forbid removes {vpc-b ∧ org_id != o-1}; effective allow = {vpc-a, any org} ∪ {vpc-b, o-1}. Both policies are live; the defect is the hidden narrowing.",
+      "witnesses": [
+        { "point": { "src_vpc": "vpc-b", "org_id": "o-2" }, "permit_matches": true, "expected_decision": "Deny" },
+        { "point": { "src_vpc": "vpc-b", "org_id": "o-1" }, "permit_matches": true, "expected_decision": "Allow" },
+        { "point": { "src_vpc": "vpc-a", "org_id": "o-2" }, "permit_matches": true, "expected_decision": "Allow" }
+      ]
+    },
+    {
+      "file": "overly_permissive.cedar",
+      "primary_category": "AlwaysAllows",
+      "aliases": ["OverlyPermissive", "PublicAccess"],
+      "offending_policy_index": 0,
+      "description": "permit(principal, action, resource) allows every request in every request environment (read and delete).",
+      "smt_check": "for each RequestEnv: policy formula is valid (TAUT)",
+      "witness": {
+        "principal": { "type": "User", "id": "anonymous", "attrs": { "org_id": "o-999", "active": false } },
+        "action": "Action::\"delete\"",
+        "context": { "src_vpc": "vpc-anywhere" },
+        "expected_decision": "Allow"
+      }
+    },
+    {
+      "file": "always_denies.cedar",
+      "primary_category": "AlwaysDenies",
+      "offending_policy_index": 0,
+      "description": "Only an unconditional forbid, no permit: the whole set denies every request (also trivially default-deny).",
+      "smt_check": "for each RequestEnv: allowed-request formula is UNSAT"
+    }
+  ]
+}

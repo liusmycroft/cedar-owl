@@ -1,0 +1,42 @@
+// Showcase 2: Financial Cloud Data Lake Cross-Border Compliance & GitOps Redline Loop
+//
+// Models a multi-region financial Lakehouse (S3/Iceberg) under `FinLake::Core`:
+//   - Multi-group RBAC DAG (`Group`: quant_team, external_auditor, compliance_signed)
+//     where principals can belong to multiple groups simultaneously (intentionally NOT single-parent).
+//   - 3-tier IPv4 CIDR tree (10.0.0.0/8 -> 10.32.0.0/12 -> 10.32.99.0/24) + IPv6 subnets.
+//   - S3/Lakehouse URI wildcard path matching (`resource.path like "s3://fin-prod-*/pii/*"`).
+//   - Cedar v4 entity tags (`jurisdiction`) enforcing cross-border data residency.
+
+namespace FinLake::Core {
+  // Multi-membership group DAG: an Analyst may hold overlapping groups
+  // (e.g., quant_team + external_auditor, or external_auditor + compliance_signed).
+  entity Group;
+
+  entity Analyst in [Group] = {
+    home_region: String,
+    active: Bool,
+  };
+
+  // Cedar v4 entity tags hold data residency metadata such as `jurisdiction` ("eu", "us", "apac").
+  entity LakeTable = {
+    path: String,
+    encrypted: Bool,
+  } tags String;
+
+  type QueryContext = {
+    src_ip: ipaddr,
+    tls_verified: Bool,
+  };
+
+  action "queryTable" appliesTo {
+    principal: [Analyst],
+    resource: [LakeTable],
+    context: QueryContext,
+  };
+
+  action "exportSnapshot" appliesTo {
+    principal: [Analyst],
+    resource: [LakeTable],
+    context: QueryContext,
+  };
+}
